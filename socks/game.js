@@ -5,8 +5,8 @@ import { R, DOORS, CHUTES, ST, LINK, BELT_Y, BELT_Z, DW, PAL, segPos, buildHouse
 
 const $ = (id) => document.getElementById(id), KEY = 'million-socks-v1', V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const hot = window.claude?.hot;
-const fmt = (n) => { n = Math.floor(n + 1e-6); if (n < 1e6) return String(n).replace(/\B(?=(\d{3})+$)/g, ' '); const [d, s] = n < 1e9 ? [1e6, 'млн'] : [1e9, 'млрд']; return (Math.floor(n / d * 100) / 100).toString().replace('.', ',') + ' ' + s; };
-const full = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ' ');
+const fmt = (n) => { n = Math.floor(n + 1e-6); if (n < 1e6) return String(n).replace(/\B(?=(\d{3})+$)/g, '\u00a0'); const [d, s] = n < 1e9 ? [1e6, 'млн'] : [1e9, 'млрд']; return (Math.floor(n / d * 100) / 100).toString().replace('.', ',') + ' ' + s; };
+const full = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, '\u00a0');
 const word = (n, a, b, c) => { const x = n % 100, y = n % 10; return x > 10 && x < 20 ? c : y === 1 ? a : y > 1 && y < 5 ? b : c; };
 const KIND = { dirty: ['грязный', 'грязных'], wet: ['мокрый', 'мокрых'], dry: ['сухой', 'сухих'], ironed: ['глаженый', 'глаженых'] };
 
@@ -15,7 +15,7 @@ function boot(hotData) {
   let save = hotData?.s ? hotData : null; try { save ||= JSON.parse(localStorage.getItem(KEY)); } catch {}
   const ok = save?.s?.v === 1; let wiped = false;
   const G = new Game(ok ? save.s : fresh(), onEvent), s = G.s;
-  const state = () => { const c = JSON.parse(JSON.stringify(s)); c.hop += bots.reduce((a, b) => a + b.n, 0); return { s: c, piles: piles.map((p) => p.save()), snd: sound, pos: [P.x, P.z, yaw] }; };
+  const state = () => { const c = JSON.parse(JSON.stringify(s)); c.hop += bots.reduce((a, b) => a + b.n, 0); return { s: c, piles: piles.map((p) => p.save()), snd: sound, pos: tour ? back : [P.x, P.z, yaw] }; };
   const store = () => { if (!wiped) try { localStorage.setItem(KEY, JSON.stringify(state())); } catch {} };
 
   // ——— сцена
@@ -77,13 +77,20 @@ function boot(hotData) {
     if (t === 'place') sfx.place(); if (t === 'win') setTimeout(ending, 1500);
   }
 
+  // ——— экскурсия: все двери открыты, но прогресс не меняется
+  let tour = false, back = null; const seen = (i) => tour || G.open(i);
+  const VIEW = [[2.6, 0.7, 1.5], [0, 8, Math.PI], [-9, 12, Math.PI / 2], [9, 12, -Math.PI / 2], [0, 26, Math.PI], [19, 38, -Math.PI / 2]];
+  const visit = (i) => { i = (i + 6) % 6; [P.x, P.z, yaw] = VIEW[i]; pitch = -0.1; curRoom = i; };
+  const doors = (snap) => rooms.forEach((r, i) => { r.g.visible = seen(i); if (r.door && snap) r.door.open = seen(i) ? 1 : 0; });
+  function setTour(on) { if (on === tour) return; if (on) back = [P.x, P.z, yaw]; tour = on; doors(true); $('tour').hidden = !on; $('carry').hidden = on; if (on) visit(1); else { [P.x, P.z, yaw] = back; curRoom = roomAt(P.x, P.z); } }
+
   // ——— игрок
   const P = V(...(ok && save.pos ? [save.pos[0], 0, save.pos[1]] : [2.6, 0, 0.7])); let yaw = ok && save.pos ? save.pos[2] : 1.5, pitch = -0.16, eye = 1.65, bob = 0, curRoom = 0, now = 0;
   const inside = (b, x, z, m) => x > b[0] + m && x < b[1] - m && z > b[2] + m && z < b[3] - m;
   const roomAt = (x, z) => { const i = R.findIndex((r) => inside(r.b, x, z, 0)); return i < 0 ? curRoom : i; };
   function can(x, z) {
-    let good = false; R.forEach((r, i) => { if (G.open(i) && inside(r.b, x, z, 0.4)) good = !rooms[i].solid.some((o) => x > o[0] - 0.32 && x < o[1] + 0.32 && z > o[2] - 0.32 && z < o[3] + 0.32); });
-    if (!good) DOORS.forEach((d, i) => { if (d && G.open(i)) { const a = d.ax === 'z' ? x - d.x : z - d.z, b = d.ax === 'z' ? z - d.z : x - d.x; if (Math.abs(a) < DW / 2 - 0.3 && Math.abs(b) < 0.8) good = true; } }); return good;
+    let good = false; R.forEach((r, i) => { if (seen(i) && inside(r.b, x, z, 0.4)) good = !rooms[i].solid.some((o) => x > o[0] - 0.32 && x < o[1] + 0.32 && z > o[2] - 0.32 && z < o[3] + 0.32); });
+    if (!good) DOORS.forEach((d, i) => { if (d && seen(i)) { const a = d.ax === 'z' ? x - d.x : z - d.z, b = d.ax === 'z' ? z - d.z : x - d.x; if (Math.abs(a) < DW / 2 - 0.3 && Math.abs(b) < 0.8) good = true; } }); return good;
   }
   if (!can(P.x, P.z)) P.set(0, 0, 0);
 
@@ -112,7 +119,7 @@ function boot(hotData) {
   addEventListener('keydown', (e) => {
     if (e.code === 'Tab' && ($('start').hidden)) { e.preventDefault(); if (!e.repeat) $('shop').hidden ? openShop() : closeShop(); return; }
     if (e.code === 'Escape' && !$('shop').hidden) return closeShop(); if (e.code === 'Escape' && playing) return menu(); if (!playing) return;
-    if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (e.code === 'KeyE' || e.code === 'Space') { if (!e.repeat) { holding = true; act(); } } key[e.code] = true;
+    if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (e.code === 'KeyE' || e.code === 'Space') { if (!e.repeat) { holding = true; act(); } } if (tour) { if (e.code === 'KeyQ') visit(curRoom - 1); if (e.code === 'KeyR') visit(curRoom + 1); if (e.code === 'KeyF') setTour(false); } key[e.code] = true;
   });
   addEventListener('keyup', (e) => { key[e.code] = false; if (e.code === 'KeyE' || e.code === 'Space') holding = false; });
   addEventListener('blur', () => { for (const k in key) key[k] = false; holding = false; });
@@ -124,7 +131,7 @@ function boot(hotData) {
     cam.getWorldDirection(dir); const o = cam.position; let best = null, bs = 1;
     for (const q of spots()) { const d = q.p.distanceTo(o); if (d > 3.7) continue; const a = Math.acos(THREE.MathUtils.clamp(tmp.copy(q.p).sub(o).dot(dir) / d, -1, 1)) / Math.atan2(q.r, d); if (a < bs) { bs = a; best = q; } }
     if (best) { if (best.seg !== undefined) return { ...best, t: 'Поставить секцию', act: () => { G.place(best.seg); return null; } }; return { ...best, ...G.peek(best.st) }; }
-    const h = piles[curRoom].hit(o, dir, 3.4); if (!h) return null; const room = G.room4('dirty'), n = Math.min(room, s.rooms[curRoom]);
+    const h = piles[curRoom].hit(o, dir, 3.4); if (!h) return null; if (!G.open(curRoom)) return { k: 'pile', t: 'Пока только посмотреть' }; const room = G.room4('dirty'), n = Math.min(room, s.rooms[curRoom]);
     if (n > 0) return { k: 'pile', h, t: `Взять ${n === 1 ? 'носок' : fmt(n) + ' ' + word(n, 'носок', 'носка', 'носков')}`, act: () => { const g = G.grab(curRoom); if (!g) return null; piles[curRoom].dig(h, g); toss(V(h.x, h.y, h.z), 'hand', g, 0, 0.35); sfx.pick(); return null; } };
     return { k: 'pile', t: s.carry.k === 'dirty' ? `Больше не унести (${fmt(s.carry.n)})` : 'Сначала отнеси то, что в руках' };
   }
@@ -139,6 +146,7 @@ function boot(hotData) {
 
   // ——— цель (подсказка)
   function goal() {
+    if (tour) return [`Экскурсия: ${ROOMS[curRoom].name}, ${full(s.rooms[curRoom])} ${word(s.rooms[curRoom], 'носок', 'носка', 'носков')}`, null, curRoom];
     const c = s.carry, near = (r) => piles[r].peak(), L = (i) => G.link(i);
     if (s.won) return ['Дом чист. Ты свободен.', null, 0];
     if (G.parts > 0) { const i = s.seg.indexOf(0), z = segPos(i); return ['Поставь секцию конвейера на жёлтое место', V(z.x, 1.3, BELT_Z), 0]; }
@@ -165,7 +173,7 @@ function boot(hotData) {
       show('rec', V(ST.rec.x, 2.55, ST.rec.z), 'Переработка', `${GOODS[s.lv.rec][0]}, +${f(G.value)} за носок`);
       for (const [k, n] of [['wash', w.out], ['dry', s.dry.out], ['iron', s.iron.out]]) if (n) show('o' + k, V(outAt[k].x, 0.95, outAt[k].z), f(n), 'готово', 8);
     } else if (CHUTES[curRoom]) show('chute', CHUTES[curRoom].clone().setY(2.15), 'Бельевая шахта', G.link(0) ? 'в прачечную' : 'нужен приёмный конвейер', 14);
-    DOORS.forEach((d, i) => { if (d && !G.open(i) && d.from === curRoom) show('d' + i, V(d.x + (d.ax === 'x' ? Math.sign(R[d.from].b[0] + R[d.from].b[1] - 2 * d.x) * 0.3 : 0), 1.95, d.z - (d.ax === 'z' ? 0.3 : 0)), ROOMS[i].name, `ещё ${full(ROOMS[i].need - s.rec)}`, 22); });
+    DOORS.forEach((d, i) => { if (d && !seen(i) && d.from === curRoom) show('d' + i, V(d.x + (d.ax === 'x' ? Math.sign(R[d.from].b[0] + R[d.from].b[1] - 2 * d.x) * 0.3 : 0), 1.95, d.z - (d.ax === 'z' ? 0.3 : 0)), ROOMS[i].name, `ещё ${full(ROOMS[i].need - s.rec)}`, 22); });
     for (const k in labels) { const l = labels[k]; if (l.vis !== l.used) { l.vis = l.used; l.e.style.display = l.used ? '' : 'none'; } }
   }
 
@@ -190,13 +198,15 @@ function boot(hotData) {
 
   // ——— меню
   let sure = false; const sndText = () => { $('snd').textContent = sound ? 'Звук включён' : 'Звук выключен'; };
-  function menu() { playing = false; holding = false; document.exitPointerLock?.(); sure = false; $('new').textContent = 'Начать заново'; $('new').hidden = s.time < 5; $('go').textContent = 'Продолжить'; $('lead').textContent = `Переработано ${full(s.rec)} из миллиона. Ты здесь уже ${Math.max(1, Math.round(s.time / 60))} мин.`; $('start').hidden = false; $('hud').hidden = true; store(); }
+  function menu() { playing = false; holding = false; document.exitPointerLock?.(); sure = false; $('look').hidden = tour; $('new').textContent = 'Начать заново'; $('new').hidden = s.time < 5; $('go').textContent = 'Продолжить'; $('lead').textContent = `Переработано ${full(s.rec)} из миллиона. Ты здесь уже ${Math.max(1, Math.round(s.time / 60))} мин.`; $('start').hidden = false; $('hud').hidden = true; store(); }
   if (ok && s.time > 5) menu(); sndText(); let finale = false;
   $('go').onclick = () => { wake(); if (finale) return again(s.ng + 1); $('start').hidden = true; $('hud').hidden = false; playing = true; cv.focus(); lock(); };
+  $('look').onclick = () => { if (!tour) setTour(true); $('go').onclick(); };
+  $('tp').onclick = () => visit(curRoom - 1); $('tn').onclick = () => visit(curRoom + 1); $('tx').onclick = () => setTour(false);
   $('snd').onclick = () => { sound = !sound; wake(); if (out) out.gain.value = sound ? 0.5 : 0; sndText(); };
   const again = (ng) => { const f = JSON.stringify({ s: fresh(ng), snd: sound }); try { localStorage.setItem(KEY, f); } catch {} wiped = true; location.reload(); };
   $('new').onclick = () => { if (!sure) { sure = true; $('new').textContent = 'Точно? Всё пропадёт'; return; } again(0); };
-  function ending() { menu(); finale = true; sfx.fan(); document.querySelector('#start h1').textContent = 'Ни одного носка'; $('lead').textContent = `Миллион переработан за ${Math.round(s.time / 60)} мин. Входная дверь открылась, а на коврике письмо: «Спасибо! Завтра привезём ещё миллион». В новой смене носки стоят вдвое дороже.`; $('go').textContent = 'Новая смена'; $('new').hidden = true; }
+  function ending() { setTour(false); menu(); $('look').hidden = true; finale = true; sfx.fan(); document.querySelector('#start h1').textContent = 'Ни одного носка'; $('lead').textContent = `Миллион переработан за ${Math.round(s.time / 60)} мин. Входная дверь открылась, а на коврике письмо: «Спасибо! Завтра привезём ещё миллион». В новой смене носки стоят вдвое дороже.`; $('go').textContent = 'Новая смена'; $('new').hidden = true; }
 
   // ——— кадр
   const size = () => { const w = innerWidth, h = innerHeight; ren.setSize(w, h, false); cam.aspect = w / h; cam.fov = w < h ? 84 : 70; cam.updateProjectionMatrix(); }; addEventListener('resize', size); size();
@@ -229,7 +239,7 @@ function boot(hotData) {
     }
     eye += (1.65 + piles[curRoom].height(P.x, P.z) * 0.85 - eye) * Math.min(1, dt * 9); cam.position.set(P.x, eye + Math.sin(bob) * 0.025, P.z); cam.rotation.set(pitch, yaw, 0); cam.updateMatrixWorld();
     sun.target.position.set(Math.round(P.x), 0, Math.round(P.z)); sun.position.copy(sun.target.position).add(tmp.set(6, 17, 7));
-    rooms.forEach((r, i) => { if (r.door) { const t = G.open(i) ? 1 : 0; r.door.open += (t - r.door.open) * Math.min(1, dt * 2.5); r.door.leaves[0].rotation.y = -r.door.open * 1.75; r.door.leaves[1].rotation.y = r.door.open * 1.75; } if (r.g.visible) piles[i].update(dt); });
+    rooms.forEach((r, i) => { if (r.door) { const t = seen(i) ? 1 : 0; r.door.open += (t - r.door.open) * Math.min(1, dt * 2.5); r.door.leaves[0].rotation.y = -r.door.open * 1.75; r.door.leaves[1].rotation.y = r.door.open * 1.75; } if (r.g.visible) piles[i].update(dt); });
     drawMachines(dt); bots.forEach((b, k) => botStep(b, dt, k)); drawHands(dt);
     for (let i = fly.length; i--;) { const f = fly[i]; f.t += dt * 3; if (f.t >= 1) { fly.splice(i, 1); continue; } if (f.t < 0) continue; const b = f.b === 'hand' ? cam.localToWorld(tmp.set(0.1, -0.45, -0.7)) : f.b, t = f.t; sock(f.a.x + (b.x - f.a.x) * t, f.a.y + (b.y - f.a.y) * t + Math.sin(t * Math.PI) * f.h, f.a.z + (b.z - f.a.z) * t, t * 5, t * 4, f.c, f.c, f.clean, 0.9 - 0.3 * t); }
     dyn.count = dn; dyn.instanceMatrix.needsUpdate = true; if (dyn.instanceColor) dyn.instanceColor.needsUpdate = true;

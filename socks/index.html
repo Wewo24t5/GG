@@ -36,7 +36,7 @@ button:focus-visible{outline:3px solid var(--t);outline-offset:3px}
 .plus{position:absolute;font-size:24px;font-weight:800;color:var(--c);-webkit-text-stroke:5px var(--i);paint-order:stroke fill;animation:up 1s forwards}@keyframes up{to{transform:translateY(-80px);opacity:0}}
 #stick{position:absolute;width:124px;height:124px;margin:-62px;border-radius:50%;background:#fff6e34d;border:3px dashed #fff6e3cc;left:92px;bottom:30px;top:auto}#stick i{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;border-radius:50%;background:var(--c);box-shadow:0 4px 0 #3b253040}
 #act{position:absolute;right:26px;bottom:44px;width:98px;height:98px;border-radius:50%;background:var(--r);color:#fff;font-size:17px;font-weight:800;pointer-events:auto;touch-action:none;box-shadow:0 6px 0 #8f2717,inset 0 0 0 4px var(--r),inset 0 0 0 6px #fff9}#act:active{transform:translateY(4px);box-shadow:0 2px 0 #8f2717,inset 0 0 0 4px var(--r),inset 0 0 0 6px #fff9}
-body:not(.touch) :is(#stick,#act){display:none}body.touch #prompt kbd{display:none}
+body:not(.touch) :is(#stick,#act){display:none}#tour{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:8px;pointer-events:auto}#tour[hidden],#carry[hidden]{display:none}#tour button{height:48px;padding:0 16px;white-space:nowrap}#tour kbd{font:inherit;background:var(--i);color:var(--c);border-radius:6px;padding:1px 8px;margin-right:8px}#tn{background:var(--y)}body.touch :is(#prompt,#tour) kbd{display:none}
 .sheet{position:fixed;inset:0;display:grid;place-items:center;padding:12px;background:#3b253080;z-index:5}.sheet[hidden]{display:none}
 .sheet>div{width:min(860px,100%);max-height:100%;overflow:auto;padding:22px 24px 26px;overscroll-behavior:contain}
 .sheet h2{font-size:32px;line-height:1.05;margin:0;font-weight:800}
@@ -51,7 +51,7 @@ h3{font-size:21px;margin:22px 0 0}
 .big{min-height:58px;padding:0 32px;border-radius:12px;background:var(--y);color:var(--i);font-size:21px;font-weight:800;box-shadow:0 5px 0 #a87207}
 .row{display:flex;gap:12px;flex-wrap:wrap}.ghost{background:none;color:var(--c);box-shadow:inset 0 0 0 2.5px var(--c)}
 #keys{font-size:14px;margin:16px 0 0;font-weight:500}
-@media(max-width:760px){#prompt{top:calc(50% - 72px)}#goal{top:auto;bottom:232px;max-width:78vw;font-size:14px;padding:7px 14px}#left,#coins{padding:7px 14px}#btns{top:80px}#carry{bottom:14px;font-size:14px;padding:7px 12px}}
+@media(max-width:760px){.big{min-height:50px;padding:0 20px;font-size:17px}#prompt{top:calc(50% - 72px)}#goal{top:auto;bottom:232px;max-width:78vw;font-size:14px;padding:7px 14px}#left,#coins{padding:7px 14px}#btns{top:80px}#carry{bottom:14px;font-size:14px;padding:7px 12px}}
 @media(max-height:480px){#goal{top:10px;bottom:auto;max-width:34vw}#act{bottom:24px;width:84px;height:84px}#toasts{top:16%}}
 body.touch #stick{bottom:132px}body.touch #act{bottom:80px}@media(prefers-reduced-motion:reduce){#shopb.can{animation:none}.toast{animation:none}}
 </style></head><body>
@@ -63,10 +63,10 @@ body.touch #stick{bottom:132px}body.touch #act{bottom:80px}@media(prefers-reduce
   <div id="goal" class="tag" aria-live="polite"></div>
   <div id="coins" class="tag"><span id="c">0</span><small id="cs">монет</small></div>
   <div id="btns"><button id="shopb" class="tag">Каталог</button><button id="menub" class="tag">Меню</button></div>
-  <div id="dot"></div><div id="prompt" class="tag"></div><div id="carry" class="tag"></div><div id="toasts"></div>
+  <div id="dot"></div><div id="prompt" class="tag"></div><div id="carry" class="tag"></div><div id="tour" hidden><button id="tp" class="tag"><kbd>Q</kbd>Назад</button><button id="tn" class="tag"><kbd>R</kbd>Дальше</button><button id="tx" class="tag"><kbd>F</kbd>Закончить</button></div><div id="toasts"></div>
   <div id="stick"><i></i></div><button id="act">Взять</button>
 </div>
 <div id="shop" class="sheet" hidden><div class="tag" role="dialog" aria-label="Каталог"><div class="top"><h2>Каталог</h2><span id="sc"></span><button class="x" aria-label="Закрыть">✕</button></div><div id="list"></div><h3>Редкие носки</h3><div id="rare"></div></div></div>
-<div id="start"><h1>Миллион носков</h1><p id="lead">Ты очнулся в прачечной огромного особняка. Здесь одна стиралка и ровно миллион грязных носков. Начни с одного.</p><div class="row"><button id="go" class="big">Начать</button><button id="snd" class="big ghost">Звук включён</button><button id="new" class="big ghost" hidden>Начать заново</button></div><p id="keys"></p></div>
+<div id="start"><h1>Миллион носков</h1><p id="lead">Ты очнулся в прачечной огромного особняка. Здесь одна стиралка и ровно миллион грязных носков. Начни с одного.</p><div class="row"><button id="go" class="big">Начать</button><button id="look" class="big ghost">Осмотреть весь дом</button><button id="snd" class="big ghost">Звук включён</button><button id="new" class="big ghost" hidden>Начать заново</button></div><p id="keys"></p></div>
 <!--APP--><script type="module" src="game.js"></script><!--/APP-->
 </body></html>
