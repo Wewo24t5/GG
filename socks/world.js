@@ -193,18 +193,19 @@ export function buildMachines(g, solid) {
 }
 
 // ——— гора носков: в прачечной 300 отдельных, дальше — сетка высот, по которой они лежат
-const CELL = 0.75, q = new THREE.Quaternion(), e = new THREE.Euler(), m4 = new THREE.Matrix4(), pos = V(), scl = V(1, 1, 1);
+const CELL = 0.75, q = new THREE.Quaternion(), e = new THREE.Euler(), m4 = new THREE.Matrix4(), pos = V(), scl = V(1, 1, 1), nq = new THREE.Quaternion(), nv = V(), UP = V(0, 1, 0);
 export class Pile {
   constructor(room, i, left, saved) {
     this.i = i; this.total = ROOMS[i].socks; this.left = left; const [x0, x1, z0, z1] = room.r.b; this.b = room.r.b; this.single = i === 0;
     const N = this.single ? 300 : (mobile ? 700 : 1700) * (i === 1 ? 0.7 : 1) | 0;
     this.im = new THREE.InstancedMesh(sockGeo, sockMat, N); this.im.castShadow = this.im.receiveShadow = true; this.im.frustumCulled = false; room.g.add(this.im);
-    this.s = Array.from({ length: N }, () => ({ x: 0, y: 0, z: 0, rx: -Math.PI / 2 + (rnd() - 0.5) * 0.7, ry: (rnd() - 0.5) * 0.5, rz: rnd() * 7, k: 1 }));
+    this.s = Array.from({ length: N }, () => ({ x: 0, y: 0, z: 0, rx: -Math.PI / 2 + (rnd() - 0.5) * 0.16, ry: (rnd() - 0.5) * 0.16, rz: rnd() * 7, k: 1 }));
     const col = new THREE.Color(); this.s.forEach((s, k) => { s.c = Math.floor(rnd() * PAL.length); this.im.setColorAt(k, col.set(PAL[s.c]).multiplyScalar(0.8)); });
     if (this.single) {
-      const heaps = [[-6.6, 3.2, 1.9, 1.25], [6.6, 3.4, 1.8, 1.1], [-2.6, 4.6, 1.0, 0.45], [3, 4.7, 0.9, 0.4]];
-      this.s.forEach((s, k) => { const h = heaps[k % 10 < 4 ? 0 : k % 10 < 7 ? 1 : k % 10 === 7 ? 2 : 3]; if (k % 10 === 9) { s.x = -8.6 + rnd() * 17; s.z = -0.6 + rnd() * 5; s.y = 0.05; return; } const a = rnd() * 7, d = Math.sqrt(rnd()); s.x = h[0] + Math.cos(a) * d * h[2]; s.z = Math.min(5.6, h[1] + Math.sin(a) * d * h[2]); s.y = 0.05 + rnd() * h[3] * (1 - d * d); });
+      const heaps = [[-6.6, 3.2, 2.3], [6.6, 3.4, 2.1], [-2.6, 4.4, 1.2], [3, 4.4, 1.2]];
+      this.s.forEach((s, k) => { const h = heaps[k % 10 < 4 ? 0 : k % 10 < 7 ? 1 : k % 10 === 7 ? 2 : 3]; if (k % 10 === 9) { s.x = -8.6 + rnd() * 17; s.z = -0.6 + rnd() * 5; s.y = 0.05; return; } let far = -1; for (let t = 0; t < 4; t++) { const a = rnd() * 7, d = rnd() ** 0.65, x = h[0] + Math.cos(a) * d * h[2], z = Math.min(5.6, h[1] + Math.sin(a) * d * h[2]); let m = 9; for (let j = 0; j < k; j++) m = Math.min(m, Math.hypot(this.s[j].x - x, this.s[j].z - z)); m += (1 - d) * 0.12; if (m > far) { far = m; s.x = x; s.z = z; s.y = rnd(); } } });
       const off = N - left; if (off > 0) [...this.s].sort((a, b) => b.y - a.y).slice(0, off).forEach((s) => { s.k = 0; });
+      this.settle(); this.s.forEach((s) => { s.y = s.ty; });
     } else {
       this.nx = Math.round((x1 - x0) / CELL) - 1; this.nz = Math.round((z1 - z0) / CELL) - 1; this.x0 = x0 + CELL; this.z0 = z0 + CELL; const n = this.nx * this.nz;
       this.h = new Float32Array(n); this.ok = new Uint8Array(n); const amp = [0, 0.75, 1.15, 1.7, 2.3, 2.7][i], f = i * 1.7;
@@ -227,9 +228,18 @@ export class Pile {
       g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); g.setIndex(I);
       this.mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: pileTex })); this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; room.g.add(this.mesh);
       const good = []; this.ok.forEach((v, j) => v && good.push(j));
-      this.s.forEach((s) => { const j = good[Math.floor(rnd() * good.length)]; s.x = this.x0 + (j % this.nx + rnd() - 0.5) * CELL; s.z = this.z0 + (Math.floor(j / this.nx) + rnd() - 0.5) * CELL; s.k = 0.95 + rnd() * 0.35; s.dy = 0.02 + rnd() * 0.09; });
+      this.s.forEach((s) => { const j = good[Math.floor(rnd() * good.length)]; s.x = this.x0 + (j % this.nx + rnd() - 0.5) * CELL; s.z = this.z0 + (Math.floor(j / this.nx) + rnd() - 0.5) * CELL; s.k = 0.95 + rnd() * 0.35; s.dy = 0.03 + rnd() * 0.03; });
     }
     this.dirty = true; this.t = 0; this.update(1);
+  }
+  /** Прачечная: каждый носок лежит на полу или на тех, что под ним. */
+  settle() {
+    const done = [], at = (x, z) => { let y = 0.045; for (const o of done) { const d = (o.x - x) ** 2 + (o.z - z) ** 2; if (d < 0.05) y = Math.max(y, o.ty + 0.075); } return y; };
+    for (const s of this.s.filter((s) => s.k).sort((a, b) => a.y - b.y)) {   // опора под резинкой, мыском и боками → высота и наклон
+      const c = Math.cos(s.rz), n = Math.sin(s.rz), a = at(s.x - n * 0.2, s.z - c * 0.2), b = at(s.x + n * 0.2, s.z + c * 0.2), l = at(s.x - c * 0.13, s.z + n * 0.13), q = at(s.x + c * 0.13, s.z - n * 0.13);
+      const u = THREE.MathUtils.clamp((a - b) / 0.4, -0.6, 0.6), v = THREE.MathUtils.clamp((q - l) / 0.26, -0.4, 0.4);   // уклон вдоль и поперёк
+      s.ty = (a + b) / 2; s.nx = u * n - v * c; s.nz = u * c + v * n; done.push(s);
+    }
   }
   fix(k) { for (let j = 0; j < this.h.length; j++) this.h[j] *= k; }
   height(x, z) {
@@ -247,7 +257,7 @@ export class Pile {
   spot() { if (this.single) { const l = this.s.filter((s) => s.k); return l[Math.floor(Math.random() * l.length)]; } let b = null; for (let n = 0; n < 40; n++) { const j = Math.floor(Math.random() * this.h.length); if (this.h[j] > 0.06 && (!b || this.h[j] > this.h[b])) { b = j; if (n > 4) break; } } return b === null ? this.peak() : { x: this.x0 + (b % this.nx) * CELL, y: this.h[b], z: this.z0 + Math.floor(b / this.nx) * CELL }; }
   dig(p, n) {
     this.left -= n; this.dirty = true;
-    if (this.single) { const l = this.s.filter((s) => s.k).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - a.y * 0.6 - Math.hypot(b.x - p.x, b.z - p.z) + b.y * 0.6); if (p.s?.k) l.unshift(p.s); let k = 0; for (const s of l) { if (k >= n) break; if (s.k) { s.k = 0; k++; } } return; }
+    if (this.single) { const l = this.s.filter((s) => s.k).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - a.y * 0.6 - Math.hypot(b.x - p.x, b.z - p.z) + b.y * 0.6); if (p.s?.k) l.unshift(p.s); let k = 0; for (const s of l) { if (k >= n) break; if (s.k) { s.k = 0; k++; } } this.settle(); return; }
     if (this.left <= 0) { this.h.fill(0); return; }
     let vol = n * this.vps;
     for (let r = 1.1; vol > 1e-7 && r < 90; r *= 1.35) {
@@ -257,7 +267,8 @@ export class Pile {
     }
   }
   update(dt) {
-    this.t += dt; if (!this.dirty || this.t < 0.09) return; this.t = 0; this.dirty = false; const h = this.h;
+    this.t += dt; if (!this.dirty || (!this.single && this.t < 0.09)) return; const fall = this.t * 3; this.t = 0; this.dirty = false; const h = this.h;
+    if (this.single) for (const s of this.s) if (s.k && s.y !== s.ty) { s.y = s.y > s.ty ? Math.max(s.ty, s.y - Math.min(fall, 0.15)) : s.ty; this.dirty = true; }
     if (!this.single) {
       const { nx, nz, ok } = this; let moved = 0, dust = 0;
       for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) { const j = b * nx + a; if (!ok[j]) continue; if (h[j] > 0 && h[j] < 0.03) { dust += h[j]; h[j] = 0; } for (const k of [a + 1 < nx ? j + 1 : -1, b + 1 < nz ? j + nx : -1]) if (k >= 0 && ok[k]) { const d = h[j] - h[k]; if (Math.abs(d) > 0.8) { const t = (Math.abs(d) - 0.75) * 0.3 * Math.sign(d); h[j] -= t; h[k] += t; moved += Math.abs(t); } } }
@@ -267,7 +278,7 @@ export class Pile {
       for (let j = 0; j < h.length; j++) P.setY(j, h[j] > 0.02 ? h[j] : -0.12); if (pk) { const j = Math.round((pk.z - this.z0) / CELL) * nx + Math.round((pk.x - this.x0) / CELL); P.setY(j, Math.max(h[j], 0.35)); }
       P.needsUpdate = true; this.geo.computeVertexNormals();
     }
-    this.s.forEach((s, k) => { let v = s.k; if (h) { s.y = this.height(s.x, s.z); if (s.y < 0.05) v = 0; s.y += s.dy; } pos.set(s.x, s.y, s.z); this.im.setMatrixAt(k, m4.compose(pos, q.setFromEuler(e.set(s.rx, s.ry, s.rz)), scl.setScalar(v))); }); this.im.instanceMatrix.needsUpdate = true;
+    this.s.forEach((s, k) => { let v = s.k; if (h) { s.y = this.height(s.x, s.z); if (s.y < 0.05) v = 0; s.y += s.dy; nq.setFromUnitVectors(UP, nv.set(this.height(s.x - 0.2, s.z) - this.height(s.x + 0.2, s.z), 0.4, this.height(s.x, s.z - 0.2) - this.height(s.x, s.z + 0.2)).normalize()); } else nq.setFromUnitVectors(UP, nv.set(s.nx || 0, 1, s.nz || 0).normalize()); pos.set(s.x, s.y, s.z); this.im.setMatrixAt(k, m4.compose(pos, q.setFromEuler(e.set(s.rx, s.ry, s.rz)).premultiply(nq), scl.setScalar(v))); }); this.im.instanceMatrix.needsUpdate = true;
   }
   save() { return this.single ? null : Array.from(this.h, (v) => Math.round(v * 50)); }
 }
