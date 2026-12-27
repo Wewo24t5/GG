@@ -45,7 +45,12 @@ export const fresh = (ng = 0) => ({
 });
 
 export class Game {
-  constructor(s, ev = () => {}) { this.s = s || fresh(); this.ev = ev; }
+  constructor(s, ev = () => {}) { this.s = s || fresh(); this.ev = ev; this.s.col ||= {}; }
+  // ——— цвета: у каждого места список цветов лежащих там носков (для вида хватает последних 40)
+  colors(k) { return this.s.col[k] ||= []; }
+  put(k, c) { const l = this.colors(k); l.push(...c); if (l.length > 40) l.splice(0, l.length - 40); }
+  pull(k, n, first) { const l = this.colors(k); return first ? l.splice(0, n) : l.splice(Math.max(0, l.length - n), n); }
+  shift(a, b, n, first) { const c = this.pull(a, n, first); if (b) this.put(b, c); return c; }
   // ——— справки
   get handCap() { return HANDS[this.s.lv.hands][1]; }
   cap(k) { return 10 * 2 ** this.s.lv[k]; }
@@ -92,33 +97,33 @@ export class Game {
     const s = this.s, c = s.carry, is = (k) => c.n > 0 && c.k === k;
     if (st === 'hop') {
       if (!this.link(0)) return { t: 'Поставь 3 секции от приёмника до стиралки' };
-      return is('dirty') ? { t: `Высыпать ${c.n}`, act: () => { const n = c.n; s.hop += n; this.drop(n); return ['put', n]; } } : { t: 'Сюда бросают грязные носки' };
+      return is('dirty') ? { t: `Высыпать ${c.n}`, act: () => { const n = c.n; s.hop += n; this.drop(n); return ['put', n, this.shift('hand', 'hop', n)]; } } : { t: 'Сюда бросают грязные носки' };
     }
     if (st === 'wash') {
       const f = this.free('wash');
-      if (is('dirty') && f > 0) return { t: `Загрузить ${Math.min(c.n, f)}`, act: () => { const n = Math.min(c.n, this.free('wash')); s.wash.in += n; s.wash.idle = 0; this.drop(n); return ['put', n]; } };
+      if (is('dirty') && f > 0) return { t: `Загрузить ${Math.min(c.n, f)}`, act: () => { const n = Math.min(c.n, this.free('wash')); s.wash.in += n; s.wash.idle = 0; this.drop(n); return ['put', n, this.shift('hand', 'washIn', n)]; } };
       if (s.wash.out && this.room4('wet') > 0) return this.#pick(s.wash, 'wet', 'мокрые');
       if (!s.wash.n && s.wash.in && !c.n) return { t: `Запустить (${s.wash.in} из ${this.cap('wash')})`, once: true, act: () => { this.#spin(); return ['start', 0]; } };
       return { t: s.wash.n ? 'Стирает…' : is('dirty') ? 'Барабан полон' : c.n ? 'Руки заняты' : 'Принеси грязные носки' };
     }
     if (st === 'dry') {
       const f = this.free('dry');
-      if (is('wet')) return f > 0 ? { t: `Развесить ${Math.min(c.n, f)}`, act: () => { const n = Math.min(c.n, this.free('dry')); s.dry.b.push({ n, t: 0 }); this.drop(n); return ['put', n]; } } : { t: 'Верёвка занята, подожди' };
+      if (is('wet')) return f > 0 ? { t: `Развесить ${Math.min(c.n, f)}`, act: () => { const n = Math.min(c.n, this.free('dry')); s.dry.b.push({ n, t: 0 }); this.drop(n); return ['put', n, this.shift('hand', 'line', n)]; } } : { t: 'Верёвка занята, подожди' };
       if (s.dry.out && this.room4('dry') > 0) return this.#pick(s.dry, 'dry', 'сухие');
       return { t: this.drying ? 'Сохнет…' : c.n ? 'Сюда вешают мокрые носки' : 'Принеси мокрые носки' };
     }
     if (st === 'iron') {
       const f = this.free('iron');
-      if (is('dry') && f > 0) return { t: `Положить ${Math.min(c.n, f)}`, act: () => { const n = Math.min(c.n, this.free('iron')); s.iron.in += n; this.drop(n); return ['put', n]; } };
-      if (s.iron.in) return { t: 'Гладить (держи)', act: () => { const n = Math.min(s.iron.in, Math.ceil(this.cap('iron') / 10)); s.iron.in -= n; s.iron.out += n; return ['iron', n]; } };
+      if (is('dry') && f > 0) return { t: `Положить ${Math.min(c.n, f)}`, act: () => { const n = Math.min(c.n, this.free('iron')); s.iron.in += n; this.drop(n); return ['put', n, this.shift('hand', 'ironIn', n)]; } };
+      if (s.iron.in) return { t: 'Гладить (держи)', act: () => { const n = Math.min(s.iron.in, Math.ceil(this.cap('iron') / 10)); s.iron.in -= n; s.iron.out += n; this.shift('ironIn', 'ironed', n); return ['iron', n]; } };
       if (s.iron.out && this.room4('ironed') > 0) return this.#pick(s.iron, 'ironed', 'глаженые');
       return { t: c.n ? 'Сюда кладут сухие носки' : 'Принеси сухие носки' };
     }
-    if (st === 'rec') return is('ironed') ? { t: `Переработать ${c.n}`, act: () => { const n = c.n; this.drop(n); this.sell(n); return ['put', n]; } } : { t: 'Принимает глаженые носки' };
+    if (st === 'rec') return is('ironed') ? { t: `Переработать ${c.n}`, act: () => { const n = c.n; this.drop(n); this.sell(n); return ['put', n, this.shift('hand', null, n)]; } } : { t: 'Принимает глаженые носки' };
     return { t: '' };
   }
-  #pick(box, k, word) { return { t: `Забрать ${word}: ${Math.min(box.out, this.room4(k))}`, act: () => { const n = Math.min(box.out, this.room4(k)); box.out -= n; this.hold(k, n); return ['pick', n]; } }; }
-  #spin() { const w = this.s.wash, n = w.in; w.in = 0; w.n = n; w.t = 0; this.ev('spin', n); }
+  #pick(box, k, word) { return { t: `Забрать ${word}: ${Math.min(box.out, this.room4(k))}`, act: () => { const n = Math.min(box.out, this.room4(k)); box.out -= n; this.hold(k, n); return ['pick', n, this.shift(k, 'hand', n)]; } }; }
+  #spin() { const w = this.s.wash, n = w.in; w.in = 0; w.n = n; w.t = 0; this.shift('washIn', 'drum', n); this.ev('spin', n); }
   sell(n) {
     const s = this.s, was = ROOMS.map((_, i) => this.open(i)), m = n * this.value; s.coins += m; s.rec += n; this.ev('sell', { n, m });
     ROOMS.forEach((_, i) => { if (!was[i] && this.open(i)) this.ev('door', i); });
@@ -127,15 +132,15 @@ export class Game {
   step(dt) {
     const s = this.s, w = s.wash; if (!s.won) s.time += dt;
     w.idle += dt;
-    if (w.n) { w.t += dt; if (w.t >= WASH_T) { w.out += w.n; w.n = 0; this.ev('washed'); } }
+    if (w.n) { w.t += dt; if (w.t >= WASH_T) { w.out += w.n; this.shift('drum', 'wet', w.n); w.n = 0; this.ev('washed'); } }
     if (!w.n && w.in && (w.in >= this.cap('wash') || (this.link(0) && w.idle > 1.2))) this.#spin();
     for (const b of s.dry.b) b.t += dt;
-    while (s.dry.b.length && s.dry.b[0].t >= DRY_T) { s.dry.out += s.dry.b.shift().n; this.ev('dried'); }
-    if (this.link(2) && s.iron.in) { s.iron.acc += dt * this.cap('iron') / IRON_T; const n = Math.min(s.iron.in, Math.floor(s.iron.acc)); s.iron.acc -= n; s.iron.in -= n; s.iron.out += n; if (!s.iron.in) s.iron.acc = 0; }
+    while (s.dry.b.length && s.dry.b[0].t >= DRY_T) { const n = s.dry.b.shift().n; s.dry.out += n; this.shift('line', 'dry', n, true); this.ev('dried'); }
+    if (this.link(2) && s.iron.in) { s.iron.acc += dt * this.cap('iron') / IRON_T; const n = Math.min(s.iron.in, Math.floor(s.iron.acc)); s.iron.acc -= n; s.iron.in -= n; s.iron.out += n; if (n) this.shift('ironIn', 'ironed', n); if (!s.iron.in) s.iron.acc = 0; }
     for (let i = 0; i < 4; i++) {
       const q = s.tr[i]; for (const p of q) p.t += dt;
       while (q.length && q[0].t >= BELT_T) {
-        const n = q.shift().n;
+        const { n, c = [] } = q.shift(); if (i < 3) this.put(['washIn', 'line', 'ironIn'][i], c);
         if (i === 0) { w.in += n; w.idle = 0; } else if (i === 1) { const l = s.dry.b[s.dry.b.length - 1]; if (l && l.t < 0.25) l.n += n; else s.dry.b.push({ n, t: 0 }); } else if (i === 2) s.iron.in += n; else this.sell(n);
       }
     }
@@ -146,7 +151,7 @@ export class Game {
       for (let i = 0; i < 4; i++) if (this.link(i)) {
         const [o, f] = src[i], c = dst[i] ? this.cap(dst[i]) : this.cap('iron');
         const n = Math.min(o[f], Math.ceil(c / 8), dst[i] ? this.free(dst[i]) : Infinity);
-        if (n > 0) { o[f] -= n; s.tr[i].push({ n, t: 0 }); }
+        if (n > 0) { o[f] -= n; s.tr[i].push({ n, t: 0, c: this.pull(['hop', 'wet', 'dry', 'ironed'][i], n) }); }
       }
     }
   }

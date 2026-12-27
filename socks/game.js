@@ -34,7 +34,8 @@ function boot(hotData) {
   const DYN = 420, dyn = new THREE.InstancedMesh(sockGeo, sockMat, DYN); dyn.castShadow = true; dyn.frustumCulled = false; scene.add(dyn); let dn = 0;
   const m4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), sc = V(), pv = V(), col = new THREE.Color();
   const sock = (x, y, z, rx, ry, rz, c, clean = 1, k = 1, base) => { if (dn >= DYN) return; m4.compose(pv.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz)), sc.setScalar(k)); if (base) m4.premultiply(base); dyn.setMatrixAt(dn, m4); dyn.setColorAt(dn++, col.set(PAL[Math.abs(c | 0) % PAL.length]).multiplyScalar(clean ? 1.08 : 0.78)); };
-  const fly = []; const toss = (a, b, n, clean = 1, h = 0.8) => { for (let i = 0; i < Math.min(n, 9); i++) if (fly.length < 60) fly.push({ a: a.clone().add(V((Math.random() - 0.5) * 0.4, 0, (Math.random() - 0.5) * 0.4)), b, t: -i * 0.035, h, c: Math.random() * 10, clean }); };
+  const hue = (k, i) => G.colors(k)[i] ?? i * 3;
+  const fly = []; const toss = (a, b, n, clean = 1, h = 0.8, cols = []) => { for (let i = 0; i < Math.min(n, 9); i++) if (fly.length < 60) fly.push({ a: a.clone().add(V((Math.random() - 0.5) * 0.4, 0, (Math.random() - 0.5) * 0.4)), b, t: -i * 0.035, h, c: cols[i] ?? Math.floor(Math.random() * 10), r: Math.random() * 7, clean }); };
   // корзины с готовыми носками у машин
   const outAt = { wash: V(-3.35, 0, -2.6), dry: V(1.1, 0, -2.5), iron: V(5.7, 0, -2.6) };
   for (const k in outAt) { const b = mesh(new THREE.CylinderGeometry(0.42, 0.33, 0.42, 14, 1, true), M(k === 'wash' ? '#3f6fb5' : k === 'dry' ? '#c98b4a' : '#ee8a9b', { side: 2 }), outAt[k].x, 0.22, outAt[k].z, rooms[0].g); mesh(new THREE.TorusGeometry(0.42, 0.035, 8, 20), '#fff6e3', 0, 0.21, 0, b).rotation.x = Math.PI / 2; }
@@ -52,11 +53,11 @@ function boot(hotData) {
   function botStep(b, dt, k) {
     if (b.wait > 0) { b.wait -= dt; } else if (b.way.length) {
       const t = b.way[0], d = Math.hypot(t.x - b.p.x, t.z - b.p.z), v = 3.6 * dt; if (d <= v) { b.p.x = t.x; b.p.z = t.z; b.way.shift(); } else { b.p.x += (t.x - b.p.x) / d * v; b.p.z += (t.z - b.p.z) / d * v; let a = Math.atan2(t.x - b.p.x, t.z - b.p.z) - b.a; a = Math.atan2(Math.sin(a), Math.cos(a)); b.a += a * Math.min(1, dt * 8); }
-    } else if (b.n) { s.hop += b.n; const c = b.r ? CHUTES[b.r] : ST.hop; toss(b.p.clone().setY(0.6), c.clone(), b.n, 0); b.n = 0; b.wait = 0.5; } else if (b.goal) {
-      const n = G.take(b.r, G.botCap); if (n) { piles[b.r].dig(b.goal, n); b.n = n; b.way = [front(b.r)]; } b.goal = null; b.wait = 0.6;
+    } else if (b.n) { s.hop += b.n; const c = b.r ? CHUTES[b.r] : ST.hop; toss(b.p.clone().setY(0.6), c.clone(), b.n, 0, 0.8, b.c); G.put('hop', b.c); b.n = 0; b.wait = 0.5; } else if (b.goal) {
+      const n = G.take(b.r, G.botCap); if (n) { b.c = piles[b.r].dig(b.goal, n); b.n = n; b.way = [front(b.r)]; } b.goal = null; b.wait = 0.6;
     } else { const r = ROOMS.findIndex((_, i) => G.open(i) && s.rooms[i] > 0); if (r < 0) { b.wait = 1; } else { const g = piles[r].spot(); b.way = [...(r === b.r ? [] : route(b.r, r)), V(g.x, 0, g.z)]; b.goal = g; b.r = r; } }
     b.p.y += (piles[b.r].height(b.p.x, b.p.z) - b.p.y) * Math.min(1, dt * 8); b.g.position.copy(b.p); b.g.position.y += Math.abs(Math.sin(now * 9 + k)) * 0.03; b.g.rotation.y = b.a;
-    for (let i = 0; i < Math.min(b.n, 5); i++) sock(b.p.x + Math.sin(i * 2.2) * 0.15, b.p.y + 0.55 + i * 0.07, b.p.z + Math.cos(i * 2.2) * 0.15, -1.5, 0.3 * i, i * 2, i * 3 + k, 0);
+    for (let i = 0; i < Math.min(b.n, 5); i++) sock(b.p.x + Math.sin(i * 2.2) * 0.15, b.p.y + 0.55 + i * 0.07, b.p.z + Math.cos(i * 2.2) * 0.15, -1.5, 0.3 * i, i * 2, b.c[i] ?? i * 3 + k, 0);
   }
 
   // ——— звук
@@ -132,15 +133,15 @@ function boot(hotData) {
     for (const q of spots()) { const d = q.p.distanceTo(o); if (d > 3.7) continue; const a = Math.acos(THREE.MathUtils.clamp(tmp.copy(q.p).sub(o).dot(dir) / d, -1, 1)) / Math.atan2(q.r, d); if (a < bs) { bs = a; best = q; } }
     if (best) { if (best.seg !== undefined) return { ...best, t: 'Поставить секцию', act: () => { G.place(best.seg); return null; } }; return { ...best, ...G.peek(best.st) }; }
     const h = piles[curRoom].hit(o, dir, 3.4); if (!h) return null; if (!G.open(curRoom)) return { k: 'pile', t: 'Пока только посмотреть' }; const room = G.room4('dirty'), n = Math.min(room, s.rooms[curRoom]);
-    if (n > 0) return { k: 'pile', h, t: `Взять ${n === 1 ? 'носок' : fmt(n) + ' ' + word(n, 'носок', 'носка', 'носков')}`, act: () => { const g = G.grab(curRoom); if (!g) return null; piles[curRoom].dig(h, g); toss(V(h.x, h.y, h.z), 'hand', g, 0, 0.35); sfx.pick(); return null; } };
+    if (n > 0) return { k: 'pile', h, t: `Взять ${n === 1 ? 'носок' : fmt(n) + ' ' + word(n, 'носок', 'носка', 'носков')}`, act: () => { const g = G.grab(curRoom); if (!g) return null; const c = piles[curRoom].dig(h, g); G.put('hand', c); toss(V(h.x, h.y, h.z), 'hand', g, 0, 0.35, c); sfx.pick(); return null; } };
     return { k: 'pile', t: s.carry.k === 'dirty' ? `Больше не унести (${fmt(s.carry.n)})` : 'Сначала отнеси то, что в руках' };
   }
   let kick = 0;
   function act(held) {
     actT = 0.24; aim = findAim(); if (held && aim?.once) return; if (!aim?.act) { if (aim) sfx.no(); return; }
     const from = cam.localToWorld(V(0, -0.4, -0.8)), kind = s.carry.k, r = aim.act(); kick = 1; if (!r) return;
-    const [w, n] = r, p = aim.p.clone().setY(aim.st === 'hop' ? 1.4 : aim.st === 'rec' ? 2.1 : aim.st === 'dry' ? 2 : 1);
-    if (w === 'put') { toss(from, p, n, kind !== 'dirty'); sfx.put(); } else if (w === 'pick') { toss(outAt[aim.st].clone().setY(0.4), 'hand', n, 1, 0.4); sfx.pick(); } else if (w === 'iron') { ironT = 0.24; sfx.iron(); }
+    const [w, n, c] = r, p = aim.p.clone().setY(aim.st === 'hop' ? 1.4 : aim.st === 'rec' ? 2.1 : aim.st === 'dry' ? 2 : 1);
+    if (w === 'put') { toss(from, p, n, kind !== 'dirty', 0.8, c); sfx.put(); } else if (w === 'pick') { toss(outAt[aim.st].clone().setY(0.4), 'hand', n, 1, 0.4, c); sfx.pick(); } else if (w === 'iron') { ironT = 0.24; sfx.iron(); }
   }
   let ironT = 0;
 
@@ -194,7 +195,7 @@ function boot(hotData) {
   function openShop() { playing = false; holding = false; mv.x = mv.y = 0; document.exitPointerLock?.(); drawShop(); drawRare(); $('shop').hidden = false; }
   function closeShop() { $('shop').hidden = true; playing = true; cv.focus(); lock(); }
   $('shopb').onclick = openShop; $('shop').querySelector('.x').onclick = closeShop; $('shop').onclick = (e) => { if (e.target === $('shop')) closeShop(); }; $('menub').onclick = () => menu();
-  function syncRobots() { while (bots.length < s.lv.bots) { const k = bots.length; bots.push({ g: botGroup(), p: V(-7 + k * 0.6, 0, -1.8), a: 0, way: [], n: 0, r: 0, goal: null, wait: k * 0.7 }); } } syncRobots();
+  function syncRobots() { while (bots.length < s.lv.bots) { const k = bots.length; bots.push({ g: botGroup(), p: V(-7 + k * 0.6, 0, -1.8), a: 0, way: [], n: 0, r: 0, goal: null, c: [], wait: k * 0.7 }); } } syncRobots();
 
   // ——— меню
   let sure = false; const sndText = () => { $('snd').textContent = sound ? 'Звук включён' : 'Звук выключен'; };
@@ -211,22 +212,22 @@ function boot(hotData) {
   // ——— кадр
   const size = () => { const w = innerWidth, h = innerHeight; ren.setSize(w, h, false); cam.aspect = w / h; cam.fov = w < h ? 84 : 70; cam.updateProjectionMatrix(); }; addEventListener('resize', size); size();
   function drawMachines(dt) {
-    const w = s.wash; S.drum.rotation.z -= dt * (w.n ? 9 : 0); const inn = Math.min(10, w.n || w.in); for (let i = 0; i < inn; i++) { const a = i * 0.63 + S.drum.rotation.z, d = 0.2 + (i % 3) * 0.1; sock(ST.wash.x + Math.cos(a) * d, 0.9 + Math.sin(a) * d - (w.n ? 0 : 0.1), ST.wash.z + 0.76, 0, 0, a * 2, i * 3, w.n ? 1 : 0, 0.5); }
+    const w = s.wash; S.drum.rotation.z -= dt * (w.n ? 9 : 0); const inn = Math.min(10, w.n || w.in); for (let i = 0; i < inn; i++) { const a = i * 0.63 + S.drum.rotation.z, d = 0.2 + (i % 3) * 0.1; sock(ST.wash.x + Math.cos(a) * d, 0.9 + Math.sin(a) * d - (w.n ? 0 : 0.1), ST.wash.z + 0.76, 0, 0, a * 2, hue(w.n ? 'drum' : 'washIn', i), w.n ? 1 : 0, 0.5); }
     S.wash.rotation.z = w.n ? Math.sin(now * 40) * 0.006 : 0; S.knob.rotation.y += dt * (w.n ? 2 : 0);
-    let k = 0; for (const b of s.dry.b) for (let i = 0; i < b.n && k < 20; i++, k++) sock(ST.dry.x - 1.2 + (k % 10) * 0.266, 2.06, ST.dry.z + (k < 10 ? 0.4 : -0.4), Math.sin(now * 2.4 + k) * 0.13, 1.1, Math.PI * 0, k * 7 + 1, 1);
+    let k = 0; for (const b of s.dry.b) for (let i = 0; i < b.n && k < 20; i++, k++) sock(ST.dry.x - 1.2 + (k % 10) * 0.266, 2.06, ST.dry.z + (k < 10 ? 0.4 : -0.4), Math.sin(now * 2.4 + k) * 0.13, 1.1, 0, hue('line', k), 1);
     S.fan.visible = G.link(1); S.blades.rotation.z += dt * 14; S.arm.visible = G.link(2);
     ironT = Math.max(0, ironT - dt); const auto = G.link(2) && s.iron.in; S.tool.position.x = auto ? Math.sin(now * 5) * 0.55 : ironT ? Math.sin(now * 20) * 0.5 : 0.62; S.arm.children[2].position.x = S.tool.position.x; S.rod.position.x = S.tool.position.x;
-    for (let i = 0; i < Math.min(5, s.iron.in); i++) sock(ST.iron.x - 0.6 + i * 0.22, 0.97 + i * 0.012, ST.iron.z, -Math.PI / 2, 0, i, i * 3 + 2);
-    for (const [k, n] of [['wash', w.out], ['dry', s.dry.out], ['iron', s.iron.out]]) for (let i = 0; i < Math.min(n, 12); i++) sock(outAt[k].x + Math.sin(i * 2.4) * 0.17, 0.12 + i * 0.045, outAt[k].z + Math.cos(i * 2.4) * 0.17, -1.4, 0.3, i * 2.1, i * 3 + 1);
-    for (let i = 0; i < Math.min(14, s.hop); i++) sock(ST.hop.x + Math.sin(i * 2.4) * 0.3, 0.95 + i * 0.04, ST.hop.z + Math.cos(i * 2.4) * 0.3, -1.4, 0.3, i * 2, i * 3, 0);
+    for (let i = 0; i < Math.min(5, s.iron.in); i++) sock(ST.iron.x - 0.6 + i * 0.22, 0.97 + i * 0.012, ST.iron.z, -Math.PI / 2, 0, i, hue('ironIn', i));
+    for (const [k, n] of [['wash', w.out], ['dry', s.dry.out], ['iron', s.iron.out]]) for (let i = 0; i < Math.min(n, 12); i++) sock(outAt[k].x + Math.sin(i * 2.4) * 0.17, 0.12 + i * 0.045, outAt[k].z + Math.cos(i * 2.4) * 0.17, -1.4, 0.3, i * 2.1, hue({ wash: 'wet', dry: 'dry', iron: 'ironed' }[k], i));
+    for (let i = 0; i < Math.min(14, s.hop); i++) sock(ST.hop.x + Math.sin(i * 2.4) * 0.3, 0.95 + i * 0.04, ST.hop.z + Math.cos(i * 2.4) * 0.3, -1.4, 0.3, i * 2, hue('hop', i), 0);
     S.segs.forEach((q, i) => { q.real.visible = !!s.seg[i]; q.gh.visible = !s.seg[i] && G.parts > 0; }); S.ghost.opacity = 0.35 + Math.sin(now * 5) * 0.15; S.btex.offset.x -= dt * 0.9;
-    s.tr.forEach((q, i) => q.forEach((p, j) => { const t = p.t / BELT_T, [a, b] = LINK[i], c = Math.round((now - p.t) / 0.3); for (let k = 0; k < Math.min(3, p.n); k++) sock(a + (b - a) * t + k * 0.04, BELT_Y + 0.02 + k * 0.07, BELT_Z + (k - 1) * 0.1 * (p.n > 1), -Math.PI / 2, 0, c * 1.3 + k * 2, c * 3 + k, i > 0); }));
+    s.tr.forEach((q, i) => q.forEach((p, j) => { const t = p.t / BELT_T, [a, b] = LINK[i], c = Math.round((now - p.t) / 0.3); for (let k = 0; k < Math.min(3, p.n); k++) sock(a + (b - a) * t + k * 0.04, BELT_Y + 0.02 + k * 0.07, BELT_Z + (k - 1) * 0.1 * (p.n > 1), -Math.PI / 2, 0, c * 1.3 + k * 2, p.c?.[k] ?? c * 3 + k, i > 0); }));
     const run = now - (sold.at(-1)?.[0] ?? -9) < 1; if (run) { S.yarn.rotation.z += dt * 6; S.yarn.rotation.x += dt * 3; for (const g of S.gears) g.rotation.z += dt * 4 * g.userData.s; }
   }
   function drawHands(dt) {
     kick = Math.max(0, kick - dt * 5); const n = s.carry.n, l = s.lv.hands, base = cam.matrixWorld; tools[0].visible = l >= 2 && l < 5 && (l > 2 || false); tools[1].visible = l >= 5; tools[1].position.y = Math.sin(bob) * 0.012 - kick * 0.03; tools[0].position.y = tools[1].position.y - 0.13; tools[1].position.z = kick * 0.08;
     const clean = s.carry.k !== 'dirty', m = Math.min(n, l >= 5 ? 0 : l > 2 ? 14 : 8), y0 = -0.42 + Math.sin(bob) * 0.012 - kick * 0.04;
-    if (l > 2) for (let i = 0; i < m; i++) sock(Math.sin(i * 2.4) * 0.15, y0 - 0.2 + i * 0.016, -0.8 + Math.cos(i * 2.4) * 0.14, -1.3, 0.2, i * 2.1, i * 3, clean, 0.6, base); else for (let i = 0; i < m; i++) sock(m === 1 ? 0.26 : -0.16 + (i % 3) * 0.17, y0 + 0.05 + Math.floor(i / 3) * 0.08, -0.85 + (i % 2) * 0.05, -0.35, m === 1 ? -0.4 : 0.2, m === 1 ? 0.15 : i, i * 3, clean, 0.75, base);
+    if (l > 2) for (let i = 0; i < m; i++) sock(Math.sin(i * 2.4) * 0.15, y0 - 0.2 + i * 0.016, -0.8 + Math.cos(i * 2.4) * 0.14, -1.3, 0.2, i * 2.1, hue('hand', i), clean, 0.6, base); else for (let i = 0; i < m; i++) sock(m === 1 ? 0.26 : -0.16 + (i % 3) * 0.17, y0 + 0.05 + Math.floor(i / 3) * 0.08, -0.85 + (i % 2) * 0.05, -0.35, m === 1 ? -0.4 : 0.2, m === 1 ? 0.15 : i, hue('hand', i), clean, 0.75, base);
   }
   let last = performance.now(), hud = 0, saveT = 0, slow = 0, frames = 0;
   function frame(dt) {
@@ -241,7 +242,7 @@ function boot(hotData) {
     sun.target.position.set(Math.round(P.x), 0, Math.round(P.z)); sun.position.copy(sun.target.position).add(tmp.set(6, 17, 7));
     rooms.forEach((r, i) => { if (r.door) { const t = seen(i) ? 1 : 0; r.door.open += (t - r.door.open) * Math.min(1, dt * 2.5); r.door.leaves[0].rotation.y = -r.door.open * 1.75; r.door.leaves[1].rotation.y = r.door.open * 1.75; } if (r.g.visible) piles[i].update(dt); });
     drawMachines(dt); bots.forEach((b, k) => botStep(b, dt, k)); drawHands(dt);
-    for (let i = fly.length; i--;) { const f = fly[i]; f.t += dt * 3; if (f.t >= 1) { fly.splice(i, 1); continue; } if (f.t < 0) continue; const b = f.b === 'hand' ? cam.localToWorld(tmp.set(0.1, -0.45, -0.7)) : f.b, t = f.t; sock(f.a.x + (b.x - f.a.x) * t, f.a.y + (b.y - f.a.y) * t + Math.sin(t * Math.PI) * f.h, f.a.z + (b.z - f.a.z) * t, t * 5, t * 4, f.c, f.c, f.clean, 0.9 - 0.3 * t); }
+    for (let i = fly.length; i--;) { const f = fly[i]; f.t += dt * 3; if (f.t >= 1) { fly.splice(i, 1); continue; } if (f.t < 0) continue; const b = f.b === 'hand' ? cam.localToWorld(tmp.set(0.1, -0.45, -0.7)) : f.b, t = f.t; sock(f.a.x + (b.x - f.a.x) * t, f.a.y + (b.y - f.a.y) * t + Math.sin(t * Math.PI) * f.h, f.a.z + (b.z - f.a.z) * t, t * 5, t * 4, f.r, f.c, f.clean, 0.9 - 0.3 * t); }
     dyn.count = dn; dyn.instanceMatrix.needsUpdate = true; if (dyn.instanceColor) dyn.instanceColor.needsUpdate = true;
     ren.render(scene, cam);
     if (!$('hud').hidden) {

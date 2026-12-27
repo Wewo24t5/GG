@@ -255,16 +255,22 @@ export class Pile {
   }
   peak() { if (this.single) { const s = this.s.find((s) => s.k); return s || { x: 0, y: 0, z: 0 }; } let b = 0; for (let j = 0; j < this.h.length; j++) if (this.h[j] > this.h[b]) b = j; return { x: this.x0 + (b % this.nx) * CELL, y: this.h[b], z: this.z0 + Math.floor(b / this.nx) * CELL }; }
   spot() { if (this.single) { const l = this.s.filter((s) => s.k); return l[Math.floor(Math.random() * l.length)]; } let b = null; for (let n = 0; n < 40; n++) { const j = Math.floor(Math.random() * this.h.length); if (this.h[j] > 0.06 && (!b || this.h[j] > this.h[b])) { b = j; if (n > 4) break; } } return b === null ? this.peak() : { x: this.x0 + (b % this.nx) * CELL, y: this.h[b], z: this.z0 + Math.floor(b / this.nx) * CELL }; }
+  /** Убирает n носков у точки p, возвращает цвета взятых. */
   dig(p, n) {
+    const got = [];
     this.left -= n; this.dirty = true;
-    if (this.single) { const l = this.s.filter((s) => s.k).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - a.y * 0.6 - Math.hypot(b.x - p.x, b.z - p.z) + b.y * 0.6); if (p.s?.k) l.unshift(p.s); let k = 0; for (const s of l) { if (k >= n) break; if (s.k) { s.k = 0; k++; } } this.settle(); return; }
-    if (this.left <= 0) { this.h.fill(0); return; }
+    if (this.single) { const l = this.s.filter((s) => s.k).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - a.y * 0.6 - Math.hypot(b.x - p.x, b.z - p.z) + b.y * 0.6); if (p.s?.k) l.unshift(p.s); let k = 0; for (const s of l) { if (k >= n) break; if (s.k) { s.k = 0; k++; got.push(s.c); } } this.settle(); return got; }
+    // взяли ближайшие видимые носки; на их месте показался следующий, другого цвета
+    const near = this.s.filter((s) => s.y > 0.05 && Math.hypot(s.x - p.x, s.z - p.z) < 1.3).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y, a.z - p.z) - Math.hypot(b.x - p.x, b.y - p.y, b.z - p.z)).slice(0, Math.min(n, 9));
+    for (const s of near) { got.push(s.c); s.c = Math.floor(Math.random() * PAL.length); s.rz = Math.random() * 7; this.im.setColorAt(this.s.indexOf(s), new THREE.Color(PAL[s.c]).multiplyScalar(0.8)); } if (near.length) this.im.instanceColor.needsUpdate = true;
+    if (this.left <= 0) { this.h.fill(0); return got; }
     let vol = n * this.vps;
     for (let r = 1.1; vol > 1e-7 && r < 90; r *= 1.35) {
       const L = []; let W = 0; const a0 = Math.max(0, Math.floor((p.x - r - this.x0) / CELL)), a1 = Math.min(this.nx - 1, Math.ceil((p.x + r - this.x0) / CELL)), b0 = Math.max(0, Math.floor((p.z - r - this.z0) / CELL)), b1 = Math.min(this.nz - 1, Math.ceil((p.z + r - this.z0) / CELL));
       for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) { const j = b * this.nx + a; if (this.h[j] <= 0) continue; const w = 1 - ((this.x0 + a * CELL - p.x) ** 2 + (this.z0 + b * CELL - p.z) ** 2) / (r * r); if (w > 0) { L.push([j, w]); W += w; } }
       const amt = vol; for (const [j, w] of L) { const t = Math.min(this.h[j], amt * w / W, 0.5 * w + 0.02); this.h[j] -= t; vol -= t; }
     }
+    return got;
   }
   update(dt) {
     this.t += dt; if (!this.dirty || (!this.single && this.t < 0.09)) return; const fall = this.t * 3; this.t = 0; this.dirty = false; const h = this.h;
