@@ -129,8 +129,8 @@ function boot(hotData) {
     return { k: 'pile', t: s.carry.k === 'dirty' ? `Больше не унести (${fmt(s.carry.n)})` : 'Сначала отнеси то, что в руках' };
   }
   let kick = 0;
-  function act() {
-    actT = 0.24; aim = findAim(); if (!aim?.act) { if (aim) sfx.no(); return; }
+  function act(held) {
+    actT = 0.24; aim = findAim(); if (held && aim?.once) return; if (!aim?.act) { if (aim) sfx.no(); return; }
     const from = cam.localToWorld(V(0, -0.4, -0.8)), kind = s.carry.k, r = aim.act(); kick = 1; if (!r) return;
     const [w, n] = r, p = aim.p.clone().setY(aim.st === 'hop' ? 1.4 : aim.st === 'rec' ? 2.1 : aim.st === 'dry' ? 2 : 1);
     if (w === 'put') { toss(from, p, n, kind !== 'dirty'); sfx.put(); } else if (w === 'pick') { toss(outAt[aim.st].clone().setY(0.4), 'hand', n, 1, 0.4); sfx.pick(); } else if (w === 'iron') { ironT = 0.24; sfx.iron(); }
@@ -225,7 +225,7 @@ function boot(hotData) {
       let x = mv.x + (key.KeyD || key.ArrowRight ? 1 : 0) - (key.KeyA || key.ArrowLeft ? 1 : 0), z = mv.y + (key.KeyS || key.ArrowDown ? 1 : 0) - (key.KeyW || key.ArrowUp ? 1 : 0); const l = Math.hypot(x, z); if (l > 1) { x /= l; z /= l; }
       const v = 4.6 * (1 + 0.18 * s.lv.boots) * dt, dx = (x * Math.cos(yaw) + z * Math.sin(yaw)) * v, dz = (z * Math.cos(yaw) - x * Math.sin(yaw)) * v; if (can(P.x + dx, P.z)) P.x += dx; if (can(P.x, P.z + dz)) P.z += dz;
       if (l > 0.1) { const b = bob; bob += dt * 10.5; if (Math.floor(b / 6.283) !== Math.floor(bob / 6.283)) sfx.step(); } curRoom = roomAt(P.x, P.z);
-      if (holding) { actT -= dt; if (actT <= 0) act(); } music();
+      if (holding) { actT -= dt; if (actT <= 0) act(true); } music();
     }
     eye += (1.65 + piles[curRoom].height(P.x, P.z) * 0.85 - eye) * Math.min(1, dt * 9); cam.position.set(P.x, eye + Math.sin(bob) * 0.025, P.z); cam.rotation.set(pitch, yaw, 0); cam.updateMatrixWorld();
     sun.target.position.set(Math.round(P.x), 0, Math.round(P.z)); sun.position.copy(sun.target.position).add(tmp.set(6, 17, 7));

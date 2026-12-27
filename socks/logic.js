@@ -98,7 +98,7 @@ export class Game {
       const f = this.free('wash');
       if (is('dirty') && f > 0) return { t: `Загрузить ${Math.min(c.n, f)}`, act: () => { const n = Math.min(c.n, this.free('wash')); s.wash.in += n; s.wash.idle = 0; this.drop(n); return ['put', n]; } };
       if (s.wash.out && this.room4('wet') > 0) return this.#pick(s.wash, 'wet', 'мокрые');
-      if (!s.wash.n && s.wash.in && !c.n) return { t: `Запустить (${s.wash.in} из ${this.cap('wash')})`, act: () => { this.#spin(); return ['start', 0]; } };
+      if (!s.wash.n && s.wash.in && !c.n) return { t: `Запустить (${s.wash.in} из ${this.cap('wash')})`, once: true, act: () => { this.#spin(); return ['start', 0]; } };
       return { t: s.wash.n ? 'Стирает…' : is('dirty') ? 'Барабан полон' : c.n ? 'Руки заняты' : 'Принеси грязные носки' };
     }
     if (st === 'dry') {
